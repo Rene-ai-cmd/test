@@ -1,0 +1,17 @@
+# Maven
+target/
+
+# Base de données H2
+data/
+*.mv.db
+*.trace.db
+
+# IntelliJ
+.idea/
+*.iml
+/shelf/
+workspace.xml
+
+# Systèmes
+.DS_Store
+Thumbs.db
