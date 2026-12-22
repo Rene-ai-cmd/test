@@ -46,9 +46,8 @@ public class VenteDAO {
             for (Chaussette c : chaussettes) {
                 stmt.setInt(1, venteId);
                 stmt.setInt(2, c.getId());
-                stmt.addBatch();
+                stmt.executeUpdate();
             }
-            stmt.executeBatch();
         }
     }
 
