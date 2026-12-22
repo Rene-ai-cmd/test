@@ -1,9 +1,6 @@
 package metier;
 
-import java.util.Set;
-
 public class Chaussette {
-    private static final Set<String> TAILLES_VALIDES = Set.of("petit", "medium", "grand");
 
     private final int id;
     private final String taille;
@@ -12,17 +9,17 @@ public class Chaussette {
     private final double prix;
 
     public Chaussette(int id, String taille, String couleur, String tissu, double prix) {
-        if (taille == null || !TAILLES_VALIDES.contains(taille)) {
-            throw new ErreurMetier(ErreurMetier.Motif.INVALIDE, "taille non valide !");
+        if (!tailleValide(taille)) {
+            throw new IllegalArgumentException("taille non valide !");
         }
         if (couleur == null || couleur.isBlank()) {
-            throw new ErreurMetier(ErreurMetier.Motif.INVALIDE, "couleur non valide !");
+            throw new IllegalArgumentException("couleur non valide !");
         }
         if (tissu == null || tissu.isBlank()) {
-            throw new ErreurMetier(ErreurMetier.Motif.INVALIDE, "tissu non valide !");
+            throw new IllegalArgumentException("tissu non valide !");
         }
         if (prix <= 0) {
-            throw new ErreurMetier(ErreurMetier.Motif.INVALIDE, "prix non valide !");
+            throw new IllegalArgumentException("prix non valide !");
         }
 
         this.id = id;
@@ -30,6 +27,10 @@ public class Chaussette {
         this.couleur = couleur;
         this.tissu = tissu;
         this.prix = prix;
+    }
+
+    private static boolean tailleValide(String taille) {
+        return "petit".equals(taille) || "medium".equals(taille) || "grand".equals(taille);
     }
 
     public int getId() {
