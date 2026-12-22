@@ -30,7 +30,7 @@ La base H2 est stockée dans le fichier `data/hautlesbas.mv.db`. Elle est créé
 ## Architecture
 
 - `presentation` : serveur HTTP, handlers REST et traduction des erreurs en réponses HTTP
-- `metier` : modèle (`Chaussette`, `Vente`), règles métier (`ServiceInventaire`, `ServiceVente`) et exception métier (`ErreurMetier`)
+- `metier` : modèle (`Chaussette`, `Vente`) et règles métier (`ServiceInventaire`, `ServiceVente`)
 - `donnees` : accès à la base (DAO) et configuration du pool de connexions HikariCP
 
 Les dépendances sont injectées par constructeur, dans le point d'entrée `App`.
@@ -251,6 +251,7 @@ Réponse (404) :
 ```json
 {"erreur":"Vente introuvable (id 999)"}
 ```
+
 
 ## Diagramme de séquence
 
