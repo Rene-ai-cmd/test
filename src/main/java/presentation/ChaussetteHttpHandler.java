@@ -3,17 +3,14 @@ package presentation;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import metier.Chaussette;
-import metier.ErreurMetier;
 import metier.ServiceInventaire;
+import presentation.Requetes.ChaussetteRequete;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
 
 public class ChaussetteHttpHandler implements HttpHandler {
@@ -74,79 +71,62 @@ public class ChaussetteHttpHandler implements HttpHandler {
         }
     }
 
-
     private void lister(HttpExchange exchange) throws IOException, SQLException {
-        Map<String, String> parametres = lireParametres(exchange);
         List<Chaussette> resultat = service.rechercherDisponibles(
-                parametres.get("couleur"), parametres.get("taille"));
+                parametre(exchange, "couleur"), parametre(exchange, "taille"));
         Reponses.json(exchange, 200, resultat);
     }
 
     private void creer(HttpExchange exchange) throws IOException, SQLException {
-        Chaussette nouvelle = lireChaussette(exchange);
-        Chaussette creee = service.ajouter(nouvelle);
+        Chaussette creee = service.ajouter(versChaussette(lireCorps(exchange)));
         Reponses.json(exchange, 201, creee);
     }
 
     private void modifier(HttpExchange exchange, int id) throws IOException, SQLException {
-        Chaussette nouvelles = lireChaussette(exchange);
-        Chaussette modifiee = service.modifier(id, nouvelles);
-        Reponses.json(exchange, 200, modifiee);
+        Chaussette nouvelles = versChaussette(lireCorps(exchange));
+        Optional<Chaussette> modifiee = service.modifier(id, nouvelles);
+        if (modifiee.isEmpty()) {
+            Reponses.erreur(exchange, 404, "Chaussette introuvable (id " + id + ")");
+            return;
+        }
+        Reponses.json(exchange, 200, modifiee.get());
     }
 
     private void supprimer(HttpExchange exchange, int id) throws IOException, SQLException {
-        service.supprimer(id);
+        if (!service.supprimer(id)) {
+            Reponses.erreur(exchange, 404, "Chaussette introuvable (id " + id + ")");
+            return;
+        }
         Reponses.vide(exchange);
     }
 
-    private Map<String, String> lireParametres(HttpExchange exchange) {
-        Map<String, String> parametres = new HashMap<>();
-        String requete = exchange.getRequestURI().getRawQuery();
+    private String parametre(HttpExchange exchange, String nom) {
+        String requete = exchange.getRequestURI().getQuery();
         if (requete == null) {
-            return parametres;
+            return null;
         }
         for (String paire : requete.split("&")) {
-            String[] morceaux = paire.split("=", 2);
-            String cle = decoder(morceaux[0]);
-            String valeur = morceaux.length == 2 ? decoder(morceaux[1]) : "";
-            parametres.put(cle, valeur);
+            if (paire.startsWith(nom + "=")) {
+                return paire.substring(nom.length() + 1);
+            }
         }
-        return parametres;
+        return null;
     }
 
-    private String decoder(String texte) {
-        return URLDecoder.decode(texte, StandardCharsets.UTF_8);
+    private ChaussetteRequete lireCorps(HttpExchange exchange) throws IOException {
+        return MAPPER.readValue(exchange.getRequestBody().readAllBytes(), ChaussetteRequete.class);
     }
 
-    @SuppressWarnings("unchecked")
-    private Chaussette lireChaussette(HttpExchange exchange) throws IOException {
-        byte[] corps = exchange.getRequestBody().readAllBytes();
-        Map<String, Object> donnees = MAPPER.readValue(corps, Map.class);
-        return new Chaussette(0,
-                texte(donnees, "taille"),
-                texte(donnees, "couleur"),
-                texte(donnees, "tissu"),
-                prix(donnees));
-    }
-
-    private String texte(Map<String, Object> donnees, String cle) {
-        Object valeur = donnees.get(cle);
-        return valeur == null ? null : valeur.toString();
-    }
-
-    private double prix(Map<String, Object> donnees) {
-        Object valeur = donnees.get("prix");
-        if (!(valeur instanceof Number)) {
-            throw new ErreurMetier(ErreurMetier.Motif.INVALIDE, "Le prix est obligatoire et doit être un nombre");
-        }
-        return ((Number) valeur).doubleValue();
+    private Chaussette versChaussette(ChaussetteRequete requete) {
+        double prix = requete.getPrix() == null ? 0 : requete.getPrix();
+        return new Chaussette(0, requete.getTaille(), requete.getCouleur(), requete.getTissu(), prix);
     }
 
     private int parseId(String texte) {
         try {
             return Integer.parseInt(texte);
         } catch (NumberFormatException e) {
-            throw new ErreurMetier(ErreurMetier.Motif.INVALIDE, "Identifiant invalide : " + texte);
+            throw new IllegalArgumentException("Identifiant invalide : " + texte);
         }
     }
 }

@@ -5,6 +5,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.HashMap;
 import java.util.Map;
 
 
@@ -22,7 +23,9 @@ public class Reponses {
     }
 
     public static void erreur(HttpExchange exchange, int codeHttp, String message) throws IOException {
-        json(exchange, codeHttp, Map.of("erreur", message));
+        Map<String, String> corps = new HashMap<>();
+        corps.put("erreur", message);
+        json(exchange, codeHttp, corps);
     }
 
     public static void vide(HttpExchange exchange) throws IOException {

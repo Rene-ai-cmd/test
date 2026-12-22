@@ -2,16 +2,17 @@ package presentation;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-import metier.ErreurMetier;
 import metier.ServiceVente;
 import metier.Vente;
+import presentation.Requetes.ReferenceChaussette;
+import presentation.Requetes.VenteRequete;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
 
 public class VenteHttpHandler implements HttpHandler {
@@ -78,55 +79,47 @@ public class VenteHttpHandler implements HttpHandler {
     }
 
     private void creer(HttpExchange exchange) throws IOException, SQLException {
-        Map<String, Object> donnees = lireCorps(exchange);
-        String client = texte(donnees, "client");
-        List<Integer> ids = lireIds(donnees);
-
-        Vente creee = service.creerVente(client, ids);
-        Reponses.json(exchange, 201, creee);
+        VenteRequete requete = lireCorps(exchange);
+        Optional<Vente> creee = service.creerVente(requete.getClient(), lireIds(requete));
+        if (creee.isEmpty()) {
+            Reponses.erreur(exchange, 404, "Chaussette introuvable");
+            return;
+        }
+        Reponses.json(exchange, 201, creee.get());
     }
 
     private void ajouterChaussettes(HttpExchange exchange, int venteId) throws IOException, SQLException {
-        Map<String, Object> donnees = lireCorps(exchange);
-        List<Integer> ids = lireIds(donnees);
-
-        Vente miseAJour = service.ajouterChaussettes(venteId, ids);
-        Reponses.json(exchange, 200, miseAJour);
+        VenteRequete requete = lireCorps(exchange);
+        Optional<Vente> miseAJour = service.ajouterChaussettes(venteId, lireIds(requete));
+        if (miseAJour.isEmpty()) {
+            Reponses.erreur(exchange, 404, "Vente ou chaussette introuvable");
+            return;
+        }
+        Reponses.json(exchange, 200, miseAJour.get());
     }
 
     private void annuler(HttpExchange exchange, int venteId) throws IOException, SQLException {
-        service.annuler(venteId);
+        if (!service.annuler(venteId)) {
+            Reponses.erreur(exchange, 404, "Vente introuvable (id " + venteId + ")");
+            return;
+        }
         Reponses.vide(exchange);
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> lireCorps(HttpExchange exchange) throws IOException {
-        byte[] corps = exchange.getRequestBody().readAllBytes();
-        return MAPPER.readValue(corps, Map.class);
+    private VenteRequete lireCorps(HttpExchange exchange) throws IOException {
+        return MAPPER.readValue(exchange.getRequestBody().readAllBytes(), VenteRequete.class);
     }
 
-    private String texte(Map<String, Object> donnees, String cle) {
-        Object valeur = donnees.get(cle);
-        return valeur == null ? null : valeur.toString();
-    }
-
-    private List<Integer> lireIds(Map<String, Object> donnees) {
-        Object valeur = donnees.get("chaussettes");
-        if (!(valeur instanceof List)) {
-            throw new ErreurMetier(ErreurMetier.Motif.INVALIDE, "La liste de chaussettes est obligatoire");
+    private List<Integer> lireIds(VenteRequete requete) {
+        if (requete.getChaussettes() == null) {
+            throw new IllegalArgumentException("La liste de chaussettes est obligatoire");
         }
         List<Integer> ids = new ArrayList<>();
-        for (Object element : (List<?>) valeur) {
-            if (!(element instanceof Map)) {
-                throw new ErreurMetier(ErreurMetier.Motif.INVALIDE,
-                        "Chaque chaussette doit être un objet contenant un id");
+        for (ReferenceChaussette ref : requete.getChaussettes()) {
+            if (ref == null || ref.getId() == null) {
+                throw new IllegalArgumentException("L'id de chaque chaussette doit être un nombre entier");
             }
-            Object id = ((Map<?, ?>) element).get("id");
-            if (!(id instanceof Integer)) {
-                throw new ErreurMetier(ErreurMetier.Motif.INVALIDE,
-                        "L'id de chaque chaussette doit être un nombre entier");
-            }
-            ids.add((Integer) id);
+            ids.add(ref.getId());
         }
         return ids;
     }
@@ -135,7 +128,7 @@ public class VenteHttpHandler implements HttpHandler {
         try {
             return Integer.parseInt(texte);
         } catch (NumberFormatException e) {
-            throw new ErreurMetier(ErreurMetier.Motif.INVALIDE, "Identifiant invalide : " + texte);
+            throw new IllegalArgumentException("Identifiant invalide : " + texte);
         }
     }
 }
