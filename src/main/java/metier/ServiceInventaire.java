@@ -6,8 +6,10 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 
 public class ServiceInventaire {
+
     private final DataSource dataSource;
     private final ChaussetteDAO chaussetteDAO;
 
@@ -22,16 +24,19 @@ public class ServiceInventaire {
         }
     }
 
-    public Chaussette modifier(int id, Chaussette nouvelles) throws SQLException {
+    public Optional<Chaussette> modifier(int id, Chaussette nouvelles) throws SQLException {
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                verifierDisponible(conn, id);
+                if (!verifierDisponible(conn, id)) {
+                    conn.rollback();
+                    return Optional.empty();
+                }
                 Chaussette modifiee = new Chaussette(id, nouvelles.getTaille(),
                         nouvelles.getCouleur(), nouvelles.getTissu(), nouvelles.getPrix());
                 chaussetteDAO.update(conn, modifiee);
                 conn.commit();
-                return modifiee;
+                return Optional.of(modifiee);
             } catch (SQLException | RuntimeException e) {
                 conn.rollback();
                 throw e;
@@ -39,19 +44,22 @@ public class ServiceInventaire {
         }
     }
 
-    public void supprimer(int id) throws SQLException {
+    public boolean supprimer(int id) throws SQLException {
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                verifierDisponible(conn, id);
+                if (!verifierDisponible(conn, id)) {
+                    conn.rollback();
+                    return false;
+                }
                 chaussetteDAO.delete(conn, id);
                 conn.commit();
+                return true;
             } catch (SQLException e) {
                 conn.rollback();
-                // 23503 : la chaussette a été vendue entre la vérification et la suppression
+//
                 if ("23503".equals(e.getSQLState())) {
-                    throw new ErreurMetier(ErreurMetier.Motif.DEJA_VENDUE,
-                            "Chaussette déjà vendue (id " + id + ")");
+                    throw new IllegalStateException("Chaussette déjà vendue (id " + id + ")");
                 }
                 throw e;
             } catch (RuntimeException e) {
@@ -70,12 +78,13 @@ public class ServiceInventaire {
         }
     }
 
-    private void verifierDisponible(Connection conn, int id) throws SQLException {
+    private boolean verifierDisponible(Connection conn, int id) throws SQLException {
         if (chaussetteDAO.findById(conn, id) == null) {
-            throw new ErreurMetier(ErreurMetier.Motif.INTROUVABLE, "Chaussette introuvable (id " + id + ")");
+            return false;
         }
         if (chaussetteDAO.estVendue(conn, id)) {
-            throw new ErreurMetier(ErreurMetier.Motif.DEJA_VENDUE, "Chaussette déjà vendue (id " + id + ")");
+            throw new IllegalStateException("Chaussette déjà vendue (id " + id + ")");
         }
+        return true;
     }
 }
